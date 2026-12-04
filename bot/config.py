@@ -5,6 +5,7 @@ Never put API keys in code or in chat. Put them in .env on your own computer.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,7 +18,12 @@ def _load_dotenv(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        value = value.strip()
+        if value[:1] in ('"', "'") and value[0] in value[1:]:
+            value = value[1:value.index(value[0], 1)]       # quoted: keep everything inside
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()  # drop "  # comment"
+        os.environ.setdefault(key.strip(), value)
 
 
 def _bool(name: str, default: bool) -> bool:
