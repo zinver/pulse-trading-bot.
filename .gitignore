@@ -1,0 +1,6 @@
+.env
+trades.jsonl
+STOP
+__pycache__/
+.venv/
+*.png

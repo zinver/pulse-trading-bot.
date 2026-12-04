@@ -1,0 +1,108 @@
+"""All settings come from environment variables (or a .env file).
+
+Never put API keys in code or in chat. Put them in .env on your own computer.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def _bool(name: str, default: bool) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _float(name: str, default: float) -> float:
+    return float(os.environ.get(name, default))
+
+
+def _int(name: str, default: int) -> int:
+    return int(os.environ.get(name, default))
+
+
+@dataclass
+class Config:
+    # --- mode ---
+    simulate: bool = False            # True = fake offline market (for demo/testing)
+    live_trading: bool = False        # True = real orders. Paper trading otherwise.
+    risk_ack: bool = False            # must ALSO be true for live trading
+    testnet: bool = True              # live orders go to testnet.binance.vision unless false
+    api_key: str = ""
+    api_secret: str = ""
+
+    # --- market scan ---
+    home_asset: str = "USDT"          # every triangle starts and ends here
+    max_symbols: int = 300            # how many pairs to stream (by 24h volume)
+    min_quote_volume: float = 2_000_000  # skip illiquid pairs (24h volume in USDT)
+    stale_ms: int = 1500              # ignore quotes older than this
+
+    # --- costs (be pessimistic) ---
+    taker_fee: float = 0.001          # 0.10% per leg. 0.075% if you pay fees in BNB
+    slippage_bps: float = 2.0         # extra cost per leg, in basis points (0.01%)
+    latency_ms: int = 150             # paper mode: fill against the book this much later
+
+    # --- strategy ---
+    min_profit_bps: float = 5.0       # only trade if net expected profit >= this
+    trade_size: float = 50.0          # home-asset amount per triangle attempt
+
+    # --- risk ---
+    starting_balance: float = 1000.0  # paper mode balance
+    max_trade_size: float = 100.0     # hard cap per trade
+    daily_loss_limit_pct: float = 3.0 # stop trading for the day after losing this %
+    max_trades_per_min: int = 10
+    max_consecutive_losses: int = 5
+
+    # --- web ---
+    host: str = "127.0.0.1"
+    port: int = 8080
+
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def is_live(self) -> bool:
+        return self.live_trading and self.risk_ack and not self.simulate
+
+    @classmethod
+    def from_env(cls, env_file: str | Path = ".env") -> "Config":
+        _load_dotenv(Path(env_file))
+        c = cls(
+            simulate=_bool("SIMULATE", False),
+            live_trading=_bool("LIVE_TRADING", False),
+            risk_ack=os.environ.get("I_UNDERSTAND_THE_RISK", "").strip().lower() == "yes",
+            testnet=_bool("BINANCE_TESTNET", True),
+            api_key=os.environ.get("BINANCE_API_KEY", ""),
+            api_secret=os.environ.get("BINANCE_API_SECRET", ""),
+            home_asset=os.environ.get("HOME_ASSET", "USDT").upper(),
+            max_symbols=_int("MAX_SYMBOLS", 300),
+            min_quote_volume=_float("MIN_QUOTE_VOLUME", 2_000_000),
+            stale_ms=_int("STALE_MS", 1500),
+            taker_fee=_float("TAKER_FEE", 0.001),
+            slippage_bps=_float("SLIPPAGE_BPS", 2.0),
+            latency_ms=_int("LATENCY_MS", 150),
+            min_profit_bps=_float("MIN_PROFIT_BPS", 5.0),
+            trade_size=_float("TRADE_SIZE", 50.0),
+            starting_balance=_float("STARTING_BALANCE", 1000.0),
+            max_trade_size=_float("MAX_TRADE_SIZE", 100.0),
+            daily_loss_limit_pct=_float("DAILY_LOSS_LIMIT_PCT", 3.0),
+            max_trades_per_min=_int("MAX_TRADES_PER_MIN", 10),
+            max_consecutive_losses=_int("MAX_CONSECUTIVE_LOSSES", 5),
+            host=os.environ.get("HOST", "127.0.0.1"),
+            port=_int("PORT", 8080),
+        )
+        if c.live_trading and not c.risk_ack:
+            print("LIVE_TRADING=true but I_UNDERSTAND_THE_RISK is not 'yes'. Staying in PAPER mode.")
+        if c.is_live and not (c.api_key and c.api_secret):
+            raise SystemExit("Live trading needs BINANCE_API_KEY and BINANCE_API_SECRET in .env")
+        return c

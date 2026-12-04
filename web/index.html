@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #04060a; --panel: #080d15; --panel2: #0b121d; --line: #1a2535; --line2: #243247;
+    --text: #cfd9e6; --muted: #5f6f86; --dim: #3a475a;
+    --cyan: #3fe0ea; --teal: #22b3a6; --amber: #f6b13b; --red: #ff5b4e; --violet: #8f7cff; --green: #39e08a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 12px/1.45 "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+         background: radial-gradient(1200px 600px at 30% -10%, #0c1a2a 0%, transparent 60%), var(--bg); min-height: 100vh; }
+  main { max-width: 1440px; margin: 0 auto; padding: 14px 16px 32px; }
+  .up { text-transform: uppercase; letter-spacing: .08em; }
+  .muted { color: var(--muted); } .cyan { color: var(--cyan); } .amber { color: var(--amber); }
+  .good { color: var(--green); } .bad { color: var(--red); }
+
+  /* top bar */
+  .top { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; align-items: center;
+         border: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
+  .brand { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+  .brand b { font-size: 15px; color: var(--amber); letter-spacing: .06em; }
+  .brand span { color: var(--cyan); font-weight: 700; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 11px; }
+  .meta i { font-style: normal; color: var(--text); }
+  .tag { display: inline-block; padding: 2px 8px; border: 1px solid var(--line2); font-size: 11px; }
+  .tag.paper { border-color: var(--cyan); color: var(--cyan); }
+  .tag.live { border-color: var(--red); color: #fff; background: var(--red); }
+  .tag.run { border-color: var(--green); color: var(--green); }
+  .tag.halt { border-color: var(--red); color: var(--red); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; box-shadow: 0 0 8px currentColor; animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  button { font: inherit; text-transform: uppercase; letter-spacing: .08em; font-size: 11px; padding: 5px 12px;
+           background: transparent; color: var(--text); border: 1px solid var(--line2); cursor: pointer; }
+  button:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* kpi strip */
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-top: 0; background: var(--panel); }
+  .kpi { padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
+  .kpi:last-child { border-right: 0; }
+  .kpi .k { color: var(--muted); font-size: 10px; }
+  .kpi .v { font-size: 20px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .s { color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* panels */
+  .layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+  .side { display: grid; gap: 10px; align-content: start; }
+  .bottom { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+  .panel { border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel2), var(--panel)); padding: 10px 12px; min-width: 0; position: relative; }
+  .panel::before { content: ""; position: absolute; left: -1px; top: -1px; width: 10px; height: 10px; border-left: 2px solid var(--cyan); border-top: 2px solid var(--cyan); opacity: .7; }
+  .ph { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; margin-bottom: 8px; }
+  .ph b { color: var(--text); font-weight: 600; }
+  canvas { display: block; width: 100%; }
+  #ring { height: 520px; }
+  .callout { position: absolute; left: 14px; bottom: 14px; border: 1px solid var(--amber); color: var(--amber); background: rgba(4,6,10,.8); padding: 6px 10px; font-size: 10px; max-width: calc(100% - 28px); }
+  .callout div { color: var(--text); margin-top: 2px; }
+  .legend { position: absolute; right: 14px; bottom: 14px; font-size: 10px; color: var(--muted); text-align: right; }
+  .legend span { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin: 0 4px 0 10px; }
+
+  .bars .row { display: grid; grid-template-columns: 120px 1fr 64px; gap: 10px; align-items: center; margin: 7px 0; font-size: 10px; }
+  .track { height: 6px; background: #111a27; position: relative; overflow: hidden; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cyan); }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 11px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .kv span:nth-child(even) { text-align: right; }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { padding: 5px 6px; text-align: left; white-space: nowrap; border-bottom: 1px solid #111a27; }
+  th { color: var(--muted); font-weight: 400; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+  td.n, th.n { text-align: right; }
+  .feed { font-size: 11px; max-height: 236px; overflow: auto; }
+  .feed div { display: grid; grid-template-columns: 68px 1fr auto; gap: 8px; padding: 3px 0; border-bottom: 1px dashed #111a27; }
+  .feed .r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer { margin-top: 10px; color: var(--dim); font-size: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 1fr; }
+    .bottom { grid-template-columns: 1fr; }
+    .kpis { grid-template-columns: repeat(3, 1fr); }
+    .kpi:nth-child(3n) { border-right: 0; }
+    .kpi:nth-child(-n+3) { border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .kpi { border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line); }
+    .kpi:nth-child(2n) { border-right: 0 !important; }
+    #ring { height: 360px; }
+    .bars .row { grid-template-columns: 96px 1fr 54px; }
+    .legend { display: none; }
+    .callout { position: static; margin-top: 8px; max-width: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="brand">
+      <b class="up">Pulse</b>
+      <span class="up">Arbitrage engine · Binance</span>
+      <span id="mode" class="tag up">…</span>
+      <span id="status" class="tag up"><span class="dot"></span>connecting</span>
+    </div>
+    <div class="meta up">
+      <span>Markets <i id="m_markets">–</i></span>|
+      <span>Routes <i id="m_routes">–</i></span>|
+      <span>Updates <i id="m_updates">–</i></span>|
+      <span>Scans <i id="m_scans">–</i></span>|
+      <span>Uptime <i id="m_uptime">–</i></span>
+    </div>
+    <div><button id="pause">Pause</button> <button id="resume">Resume</button></div>
+  </div>
+
+  <section class="kpis up">
+    <div class="kpi"><div class="k">Balance</div><div class="v" id="equity">–</div><div class="s" id="equity_s"></div></div>
+    <div class="kpi"><div class="k">Profit / loss</div><div class="v" id="pnl">–</div><div class="s" id="pnl_s"></div></div>
+    <div class="kpi"><div class="k">Trades</div><div class="v" id="trades">–</div><div class="s" id="trades_s"></div></div>
+    <div class="kpi"><div class="k">Edge spotted</div><div class="v amber" id="exp">–</div><div class="s">avg per trade</div></div>
+    <div class="kpi"><div class="k">Edge filled</div><div class="v" id="real">–</div><div class="s">avg per trade</div></div>
+    <div class="kpi"><div class="k">Best gap seen</div><div class="v" id="best">–</div><div class="s" id="best_s"></div></div>
+  </section>
+
+  <section class="layout">
+    <div class="panel">
+      <div class="ph up"><b>Market graph · live</b><span id="ring_meta">assets on ring · pairs as chords · top routes lit</span></div>
+      <canvas id="ring"></canvas>
+      <div class="callout up" id="callout">Scanning…</div>
+      <div class="legend up">profit<span style="background:var(--green)"></span>near<span style="background:var(--amber)"></span>loss<span style="background:var(--teal)"></span></div>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <div class="ph up"><b>Best net gap · 2 min</b><span id="spark_v">–</span></div>
+        <canvas id="spark" style="height:70px"></canvas>
+        <div class="ph up" style="margin:6px 0 0"><span>break-even line = 0.000%</span><span id="spark_rng"></span></div>
+      </div>
+      <div class="panel">
+        <div class="ph up"><b>Route spread · net after fees</b><span id="hist_n">–</span></div>
+        <canvas id="hist" style="height:110px"></canvas>
+        <div class="ph up" style="margin:4px 0 0"><span>−1.00%</span><span>+0.30%</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph up"><b>Risk state</b><span id="risk_txt">–</span></div>
+        <div class="bars up" id="riskbars"></div>
+      </div>
+      <div class="panel">
+        <div class="ph up"><b>Telemetry readout</b><span>cost model</span></div>
+        <div class="kv up" id="tele"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <div class="ph up"><b>Best routes now</b><span>top 10 · after fees</span></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Route</th><th class="n">Gross</th><th class="n">Net</th><th class="n">Max size</th></tr></thead>
+        <tbody id="top"></tbody>
+      </table></div>
+    </div>
+    <div class="panel">
+      <div class="ph up"><b>Trade log</b><span id="log_n">0 fills</span></div>
+      <div class="feed" id="feed"><div><span class="muted">--:--:--</span><span class="r muted">Waiting for a gap that beats fees</span><span></span></div></div>
+    </div>
+    <div class="panel">
+      <div class="ph up"><b>Equity curve</b><span id="eq_v">–</span></div>
+      <canvas id="eq" style="height:200px"></canvas>
+    </div>
+  </section>
+
+  <footer class="up">
+    <span>Paper mode = fake money · no profit is guaranteed · gaps after fees are rare</span>
+    <span>Stop: Pause · STOP file · Ctrl+C</span>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const C = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pct = bps => (bps >= 0 ? "+" : "") + (bps / 100).toFixed(3) + "%";
+const money = v => v == null ? "–" : v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const cls = v => v > 0 ? "good" : v < 0 ? "bad" : "";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dur = s => { const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = Math.floor(s%60); return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`; };
+const compact = n => n >= 1e6 ? (n/1e6).toFixed(2) + "M" : n >= 1e3 ? (n/1e3).toFixed(1) + "K" : String(n);
+
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) {
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [ctx, r.width, r.height];
+}
+
+let S = null;
+const gapHist = [], eqHist = [];
+
+/* ---------- market ring ---------- */
+let spin = 0;
+function edgeColor(bps, a) {
+  if (bps > 0) return `rgba(57,224,138,${a})`;
+  if (bps > -20) return `rgba(246,177,59,${a})`;
+  return `rgba(34,179,166,${a})`;
+}
+function drawRing() {
+  const [g, w, h] = fit($("ring"));
+  g.clearRect(0, 0, w, h);
+  if (!S || !S.assets.length) { requestAnimationFrame(drawRing); return; }
+  spin += 0.0008;
+  const cx = w / 2, cy = h / 2 - 6, R = Math.min(w, h) * 0.40;
+  const assets = S.assets, n = assets.length, idx = {};
+  assets.forEach((a, i) => idx[a] = i);
+  const pos = i => { const t = i / n * Math.PI * 2 + spin; return [cx + Math.cos(t) * R, cy + Math.sin(t) * R, t]; };
+
+  // grid rings + tick marks
+  g.strokeStyle = "rgba(63,224,234,0.07)"; g.lineWidth = 1;
+  for (const k of [0.35, 0.7, 1.12]) { g.beginPath(); g.arc(cx, cy, R * k, 0, Math.PI * 2); g.stroke(); }
+  g.strokeStyle = "rgba(95,111,134,0.35)";
+  for (let i = 0; i < 120; i++) {
+    const t = i / 120 * Math.PI * 2, l = i % 10 ? 4 : 10;
+    g.beginPath(); g.moveTo(cx + Math.cos(t) * R * 1.12, cy + Math.sin(t) * R * 1.12);
+    g.lineTo(cx + Math.cos(t) * (R * 1.12 + l), cy + Math.sin(t) * (R * 1.12 + l)); g.stroke();
+  }
+
+  // every pair as a faint chord
+  g.lineWidth = 0.6;
+  for (const [a, b] of S.pairs) {
+    if (!(a in idx) || !(b in idx)) continue;
+    const [x1, y1] = pos(idx[a]), [x2, y2] = pos(idx[b]);
+    const hub = (b === "USDT" || b === "USDC" || b === "FDUSD");
+    g.strokeStyle = hub ? "rgba(63,224,234,0.16)" : "rgba(143,124,255,0.24)";
+    g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(cx, cy, x2, y2); g.stroke();
+  }
+
+  // top routes lit up
+  const routes = S.top.slice(0, 12).reverse();
+  routes.forEach((o, k) => {
+    const path = o.route.split(" → ");
+    const strong = k === routes.length - 1;
+    g.lineWidth = strong ? 2.4 : 1.2;
+    g.strokeStyle = edgeColor(o.net_bps, strong ? 0.95 : 0.45);
+    g.shadowColor = edgeColor(o.net_bps, 0.9); g.shadowBlur = strong ? 14 : 4;
+    g.beginPath();
+    for (let i = 0; i < path.length - 1; i++) {
+      if (!(path[i] in idx) || !(path[i+1] in idx)) continue;
+      const [x1, y1] = pos(idx[path[i]]), [x2, y2] = pos(idx[path[i+1]]);
+      g.moveTo(x1, y1); g.quadraticCurveTo((x1 + x2) / 2 * 0.6 + cx * 0.4, (y1 + y2) / 2 * 0.6 + cy * 0.4, x2, y2);
+    }
+    g.stroke(); g.shadowBlur = 0;
+  });
+
+  // nodes + labels
+  const lit = new Set(S.top.slice(0, 3).flatMap(o => o.route.split(" → ")));
+  g.font = `${n > 60 ? 8 : 10}px "JetBrains Mono", monospace`;
+  assets.forEach((a, i) => {
+    const [x, y, t] = pos(i);
+    const on = lit.has(a), home = a === "USDT";
+    g.fillStyle = home ? C("--amber") : on ? C("--cyan") : "rgba(207,217,230,0.55)";
+    g.beginPath(); g.arc(x, y, home ? 4.5 : on ? 3.2 : 1.8, 0, Math.PI * 2); g.fill();
+    if (n <= 80 || on || home) {
+      const lx = cx + Math.cos(t) * (R + 16), ly = cy + Math.sin(t) * (R + 16);
+      g.save(); g.translate(lx, ly);
+      let ang = t % (Math.PI * 2); const flip = ang > Math.PI / 2 && ang < Math.PI * 1.5;
+      g.rotate(flip ? ang + Math.PI : ang); g.textAlign = flip ? "right" : "left"; g.textBaseline = "middle";
+      g.fillStyle = home ? C("--amber") : on ? C("--cyan") : "rgba(95,111,134,0.9)";
+      g.fillText(a, 0, 0); g.restore();
+    }
+  });
+
+  // core readout
+  g.textAlign = "center"; g.fillStyle = C("--muted"); g.font = '10px "JetBrains Mono", monospace';
+  g.fillText("BEST NET GAP", cx, cy - 16);
+  const b = S.top.length ? S.top[0].net_bps : 0;
+  g.fillStyle = b > 0 ? C("--green") : b > -20 ? C("--amber") : C("--cyan");
+  g.font = '700 22px "JetBrains Mono", monospace'; g.fillText(pct(b), cx, cy + 8);
+  g.fillStyle = C("--muted"); g.font = '10px "JetBrains Mono", monospace';
+  g.fillText(`${S.markets_fresh}/${S.markets} LIVE`, cx, cy + 26);
+  requestAnimationFrame(drawRing);
+}
+
+/* ---------- small charts ---------- */
+function line(cv, data, color, zero) {
+  const [g, w, h] = fit(cv); g.clearRect(0, 0, w, h);
+  if (data.length < 2) return [0, 0];
+  let lo = Math.min(...data), hi = Math.max(...data);
+  if (zero != null) { lo = Math.min(lo, zero); hi = Math.max(hi, zero); }
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const X = i => i / (data.length - 1) * w, Y = v => h - 4 - (v - lo) / (hi - lo) * (h - 8);
+  g.strokeStyle = "rgba(63,224,234,0.06)";
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, h * i / 4); g.lineTo(w, h * i / 4); g.stroke(); }
+  if (zero != null) { g.strokeStyle = "rgba(255,91,78,0.5)"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, Y(zero)); g.lineTo(w, Y(zero)); g.stroke(); g.setLineDash([]); }
+  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, color + "55"); grad.addColorStop(1, color + "00");
+  g.beginPath(); data.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+  g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.fillStyle = grad; g.fill();
+  g.beginPath(); data.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+  g.strokeStyle = color; g.lineWidth = 1.5; g.shadowColor = color; g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+  return [lo, hi];
+}
+function hist(cv, h0) {
+  const [g, w, h] = fit(cv); g.clearRect(0, 0, w, h);
+  const c = h0.counts; if (!c.length) return;
+  const max = Math.max(...c, 1), bw = w / c.length;
+  c.forEach((v, i) => {
+    const mid = h0.lo_bps + (i + 0.5) * h0.step_bps;
+    const bh = v ? Math.max(2, Math.sqrt(v / max) * (h - 4)) : 0;
+    g.fillStyle = mid > 0 ? C("--green") : mid > -30 ? C("--amber") : i % 2 ? C("--violet") : C("--cyan");
+    g.globalAlpha = mid > -30 ? 1 : 0.75;
+    g.fillRect(i * bw + 1, h - bh, bw - 2, bh);
+  });
+  g.globalAlpha = 1;
+  const zx = (0 - h0.lo_bps) / (h0.step_bps * c.length) * w;
+  g.strokeStyle = C("--red"); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(zx, 0); g.lineTo(zx, h); g.stroke(); g.setLineDash([]);
+  g.fillStyle = C("--red"); g.font = '9px "JetBrains Mono", monospace'; g.textAlign = "right"; g.textBaseline = "top";
+  g.fillText("BREAK-EVEN", zx - 4, 2);
+}
+
+/* ---------- data ---------- */
+function bar(label, frac, val, color) {
+  return `<div class="row"><span class="muted">${label}</span><div class="track"><i style="width:${Math.min(100, frac * 100)}%;background:${color}"></i></div><span style="text-align:right">${val}</span></div>`;
+}
+async function tick() {
+  let d;
+  try { d = await (await fetch("/api/state")).json(); }
+  catch (e) { $("status").className = "tag up halt"; $("status").innerHTML = '<span class="dot"></span>bot offline'; return; }
+  S = d;
+  const live = d.mode === "LIVE", halted = d.risk && (d.risk.halted || d.risk.kill_file);
+  $("mode").textContent = d.mode; $("mode").className = "tag up " + (live ? "live" : "paper");
+  $("status").className = "tag up " + (halted || d.status.startsWith("paused") ? "halt" : "run");
+  $("status").innerHTML = `<span class="dot"></span>${esc(d.status)}`;
+  $("m_markets").textContent = d.markets; $("m_routes").textContent = compact(d.triangles);
+  $("m_updates").textContent = compact(d.updates); $("m_scans").textContent = compact(d.scans);
+  $("m_uptime").textContent = dur(d.uptime_s);
+
+  $("equity").textContent = money(d.equity);
+  $("equity_s").textContent = d.starting_balance != null ? `start ${money(d.starting_balance)}` : "live account";
+  $("pnl").textContent = (d.total_pnl >= 0 ? "+" : "") + d.total_pnl.toFixed(4); $("pnl").className = "v " + cls(d.total_pnl);
+  $("pnl_s").textContent = d.starting_balance ? pct(d.total_pnl / d.starting_balance * 1e4) + " total" : "";
+  $("trades").textContent = d.trade_count; $("trades_s").textContent = `${d.win_count} won · ${d.signals} signals`;
+  $("exp").textContent = d.trade_count ? pct(d.avg_expected_bps) : "–";
+  $("real").textContent = d.trade_count ? pct(d.avg_realized_bps) : "–"; $("real").className = "v " + cls(d.avg_realized_bps);
+  $("best").textContent = d.best_seen_bps == null ? "–" : pct(d.best_seen_bps); $("best").className = "v " + cls(d.best_seen_bps);
+  $("best_s").textContent = d.best_seen_route || "";
+
+  if (d.top.length) {
+    const t = d.top[0];
+    $("callout").innerHTML = `Best route · ${esc(t.symbols.join(" / "))}<div>${esc(t.route)} · net ${pct(t.net_bps)} · gross ${pct(t.gross_bps)}</div>`;
+    gapHist.push(t.net_bps); if (gapHist.length > 120) gapHist.shift();
+  }
+  eqHist.push(d.equity); if (eqHist.length > 900) eqHist.shift();
+  const [lo, hi] = line($("spark"), gapHist, C("--cyan"), 0);
+  $("spark_v").textContent = gapHist.length ? pct(gapHist[gapHist.length - 1]) : "–";
+  $("spark_rng").textContent = gapHist.length > 1 ? `range ${pct(lo)} … ${pct(hi)}` : "";
+  line($("eq"), eqHist, C("--amber"));
+  $("eq_v").textContent = money(d.equity);
+  hist($("hist"), d.hist);
+  $("hist_n").textContent = `${d.hist.counts.reduce((a, b) => a + b, 0)} routes`;
+
+  const r = d.risk || {}, c = d.config;
+  $("risk_txt").innerHTML = halted ? `<span class="bad">${esc(r.halted || "STOP file")}</span>` : `<span class="good">all limits ok</span>`;
+  const lossUsed = r.daily_loss_limit ? Math.max(0, -r.day_pnl) / r.daily_loss_limit : 0;
+  $("riskbars").innerHTML =
+    bar("Daily loss", lossUsed, (lossUsed * 100).toFixed(1) + "%", lossUsed > 0.7 ? C("--red") : C("--amber")) +
+    bar("Loss streak", (r.consecutive_losses || 0) / 5, `${r.consecutive_losses || 0}/5`, C("--violet")) +
+    bar("Fresh quotes", d.markets ? d.markets_fresh / d.markets : 0, `${d.markets_fresh}`, C("--cyan")) +
+    bar("Win rate", d.trade_count ? d.win_count / d.trade_count : 0, d.trade_count ? Math.round(d.win_count / d.trade_count * 100) + "%" : "–", C("--green"));
+  $("tele").innerHTML = [
+    ["Fee / leg", c.fee_pct.toFixed(3) + "%"], ["Slippage / leg", c.slippage_bps + " bps"],
+    ["Round-trip cost", "≈" + (c.fee_pct * 3 + c.slippage_bps * 3 / 100).toFixed(2) + "%"],
+    ["Trade trigger", "net ≥ " + pct(c.min_profit_bps)], ["Trade size", `${c.trade_size} (max ${c.max_trade_size})`],
+    ["Daily loss stop", c.daily_loss_limit_pct + "%"], ["Paper fill delay", c.latency_ms + " ms"],
+  ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
+
+  $("top").innerHTML = d.top.slice(0, 10).map(o =>
+    `<tr><td title="${esc(o.symbols.join(", "))}">${esc(o.route)}</td><td class="n muted">${pct(o.gross_bps)}</td>` +
+    `<td class="n ${o.net_bps > 0 ? "good" : o.net_bps > -20 ? "amber" : "muted"}">${pct(o.net_bps)}</td><td class="n">${money(o.max_size)}</td></tr>`).join("") ||
+    `<tr><td colspan="4" class="muted">Waiting for prices…</td></tr>`;
+  $("log_n").textContent = `${d.trade_count} fills`;
+  if (d.trades.length) $("feed").innerHTML = d.trades.map(t =>
+    `<div><span class="muted">${new Date(t.ts * 1000).toLocaleTimeString([], {hour12: false})}</span>` +
+    `<span class="r" title="${esc(t.note || "")}">&gt; ${esc(t.route)} <span class="muted">exp ${pct(t.expected_bps)}</span></span>` +
+    `<span class="${cls(t.pnl)}">${t.pnl >= 0 ? "+" : ""}${t.pnl.toFixed(4)}</span></div>`).join("");
+}
+$("pause").onclick = () => fetch("/api/pause", {method: "POST"}).then(tick);
+$("resume").onclick = () => fetch("/api/resume", {method: "POST"}).then(tick);
+tick(); setInterval(tick, 1000); requestAnimationFrame(drawRing);
+</script>
+</body>
+</html>
