@@ -80,3 +80,4 @@ SIMULATE=true python main.py     # Windows PowerShell: $env:SIMULATE="true"; pyt
 | `web/index.html` | Dashboard |
 
 Every trade is also saved to `trades.jsonl`. Run the tests with `pytest`.
+# pulse-trading-bot.
