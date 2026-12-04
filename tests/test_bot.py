@@ -83,3 +83,16 @@ def test_trade_size_caps():
     assert rm.trade_size(500, 1000, 10_000) == 100
     assert rm.trade_size(50, 30, 10_000) == 30
     assert rm.trade_size(50, 1000, 20) == 16
+
+
+def test_env_inline_comments(tmp_path, monkeypatch):
+    import os
+    from bot.config import Config
+    for k in ("MAX_SYMBOLS", "BINANCE_TESTNET", "TAKER_FEE", "BINANCE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    f = tmp_path / ".env"
+    f.write_text("MAX_SYMBOLS=300   # most liquid pairs\nBINANCE_TESTNET=true  # fake money\n"
+                 "TAKER_FEE=0.001\nBINANCE_API_KEY='ab#cd'\n# full comment\n")
+    c = Config.from_env(f)
+    assert c.max_symbols == 300 and c.testnet is True and c.taker_fee == 0.001
+    assert os.environ["BINANCE_API_KEY"] == "ab#cd"

@@ -18,6 +18,11 @@ log = logging.getLogger("binance")
 REST_MAIN = "https://api.binance.com"
 REST_TEST = "https://testnet.binance.vision"
 WS_MAIN = "wss://stream.binance.com:9443/stream?streams="
+# Backups for market data only, used when an internet provider blocks the main hosts
+REST_DATA_HOSTS = [REST_MAIN, "https://data-api.binance.vision", "https://api1.binance.com",
+                   "https://api2.binance.com", "https://api3.binance.com"]
+WS_DATA_HOSTS = [WS_MAIN, "wss://stream.binance.com:443/stream?streams=",
+                 "wss://data-stream.binance.vision/stream?streams="]
 WS_TEST = "wss://stream.testnet.binance.vision/stream?streams="
 STREAMS_PER_SOCKET = 100
 
@@ -30,12 +35,25 @@ class BinanceClient:
         self.api_secret = api_secret.encode()
         self.rest = REST_TEST if testnet else REST_MAIN
         self.ws = WS_TEST if testnet else WS_MAIN
+        self.ws_hosts = [self.ws] if testnet else list(WS_DATA_HOSTS)
 
     # ---------- public data ----------
     async def _get(self, path: str, params: dict | None = None):
-        async with self.session.get(self.rest + path, params=params, timeout=aiohttp.ClientTimeout(total=20)) as r:
-            r.raise_for_status()
-            return await r.json()
+        hosts = [self.rest] + [h for h in REST_DATA_HOSTS if h != self.rest and self.rest == REST_MAIN]
+        errors = []
+        for host in hosts:
+            try:
+                async with self.session.get(host + path, params=params,
+                                            timeout=aiohttp.ClientTimeout(total=15)) as r:
+                    r.raise_for_status()
+                    data = await r.json()
+                if host != self.rest:
+                    log.warning("%s is unreachable from your network, using %s instead", self.rest, host)
+                    self.rest = host
+                return data
+            except Exception as e:
+                errors.append(f"{host}: {e.__class__.__name__} {e}")
+        raise ConnectionError("Could not reach Binance on any address:\n  " + "\n  ".join(errors))
 
     async def load_symbols(self, home_asset: str, max_symbols: int, min_quote_volume: float) -> list[SymbolInfo]:
         """Pick the most liquid spot pairs that can form triangles."""
@@ -71,17 +89,28 @@ class BinanceClient:
         out.sort(key=lambda x: -x[0])
         return [s for _, s in out[:max_symbols]]
 
+    async def klines(self, symbol: str, interval: str = "15m", limit: int = 1000,
+                     end_time: int | None = None) -> list[list]:
+        p = {"symbol": symbol, "interval": interval, "limit": limit}
+        if end_time:
+            p["endTime"] = end_time
+        return await self._get("/api/v3/klines", p)
+
     async def stream_book_tickers(self, symbols: list[str], book: OrderBookCache, stop: asyncio.Event) -> None:
         chunks = [symbols[i:i + STREAMS_PER_SOCKET] for i in range(0, len(symbols), STREAMS_PER_SOCKET)]
         await asyncio.gather(*(self._ws_loop(c, book, stop) for c in chunks))
 
     async def _ws_loop(self, symbols: list[str], book: OrderBookCache, stop: asyncio.Event) -> None:
-        url = self.ws + "/".join(f"{s.lower()}@bookTicker" for s in symbols)
-        backoff = 1
+        path = "/".join(f"{s.lower()}@bookTicker" for s in symbols)
+        backoff, attempt = 1, 0
         while not stop.is_set():
+            base = self.ws_hosts[attempt % len(self.ws_hosts)]
+            attempt += 1
             try:
-                async with self.session.ws_connect(url, heartbeat=20) as ws:
-                    log.info("websocket connected (%d pairs)", len(symbols))
+                async with self.session.ws_connect(base + path, heartbeat=20,
+                                                   timeout=aiohttp.ClientWSTimeout(ws_close=10)) as ws:
+                    log.info("websocket connected to %s (%d pairs)", base.split("/stream")[0], len(symbols))
+                    attempt -= 1  # stay on the host that works
                     backoff = 1
                     async for msg in ws:
                         if stop.is_set():
@@ -92,7 +121,8 @@ class BinanceClient:
                         if "s" in d:
                             book.update(d["s"], float(d["b"]), float(d["B"]), float(d["a"]), float(d["A"]))
             except Exception as e:  # network drops happen; reconnect
-                log.warning("websocket error: %s; reconnecting in %ss", e, backoff)
+                log.warning("websocket %s failed: %s %s; trying next address in %ss",
+                            base.split("/stream")[0], e.__class__.__name__, e, backoff)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 

@@ -24,12 +24,11 @@ def make_app(engine: Engine) -> web.Application:
         return web.json_response({"paused": True})
 
     async def resume(_):
-        engine.paused = False
-        if engine.risk:
-            engine.risk.resume()
+        engine.resume()
         return web.json_response({"paused": False})
 
     app.router.add_get("/", index)
+    app.router.add_static("/vendor", WEB / "vendor")
     app.router.add_get("/api/state", state)
     app.router.add_post("/api/pause", pause)
     app.router.add_post("/api/resume", resume)

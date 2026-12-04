@@ -70,6 +70,26 @@ class Config:
     max_trades_per_min: int = 10
     max_consecutive_losses: int = 5
 
+    # --- which engines run ---
+    arbitrage: bool = True            # triangular arbitrage scanner
+    directional: bool = True          # trend / dip / breakout strategies picked by backtest
+    news: bool = True                 # read crypto news and block buys on bad news
+
+    # --- directional strategies ---
+    interval: str = "15m"             # candle size
+    history_days: float = 60          # backtest window
+    select_coins: int = 15            # most traded USDT coins to test
+    reselect_hours: float = 24        # re-run the backtests this often
+    position_pct: float = 10          # % of balance per position
+    max_position: float = 200         # hard cap per position (home asset)
+    max_positions: int = 5
+    stop_loss_pct: float = 3          # max loss per trade, % (strategy stops can be tighter)
+    take_profit_pct: float = 0        # fixed take-profit per trade, %; 0 = let the strategy decide
+
+    # --- whole-account targets ---
+    profit_target_pct: float = 0      # sell everything and stop once total profit reaches this %; 0 = off
+    max_total_loss_pct: float = 10    # sell everything and stop once total loss reaches this %
+
     # --- web ---
     host: str = "127.0.0.1"
     port: int = 8080
@@ -104,9 +124,26 @@ class Config:
             daily_loss_limit_pct=_float("DAILY_LOSS_LIMIT_PCT", 3.0),
             max_trades_per_min=_int("MAX_TRADES_PER_MIN", 10),
             max_consecutive_losses=_int("MAX_CONSECUTIVE_LOSSES", 5),
+            arbitrage=_bool("ARBITRAGE", True),
+            directional=_bool("DIRECTIONAL", True),
+            news=_bool("NEWS", True),
+            interval=os.environ.get("INTERVAL", "15m"),
+            history_days=_float("HISTORY_DAYS", 60),
+            select_coins=_int("SELECT_COINS", 15),
+            reselect_hours=_float("RESELECT_HOURS", 24),
+            position_pct=_float("POSITION_PCT", 10),
+            max_position=_float("MAX_POSITION", 200),
+            max_positions=_int("MAX_POSITIONS", 5),
+            stop_loss_pct=_float("STOP_LOSS_PCT", 3),
+            take_profit_pct=_float("TAKE_PROFIT_PCT", 0),
+            profit_target_pct=_float("PROFIT_TARGET_PCT", 0),
+            max_total_loss_pct=_float("MAX_TOTAL_LOSS_PCT", 10),
             host=os.environ.get("HOST", "127.0.0.1"),
             port=_int("PORT", 8080),
         )
+        from .candles import INTERVAL_MS
+        if c.interval not in INTERVAL_MS:
+            raise SystemExit(f"INTERVAL must be one of {', '.join(INTERVAL_MS)}")
         if c.live_trading and not c.risk_ack:
             print("LIVE_TRADING=true but I_UNDERSTAND_THE_RISK is not 'yes'. Staying in PAPER mode.")
         if c.is_live and not (c.api_key and c.api_secret):

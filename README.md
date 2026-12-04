@@ -40,6 +40,37 @@ No internet access to Binance (or Binance blocked in your country)? Try the offl
 SIMULATE=true python main.py     # Windows PowerShell: $env:SIMULATE="true"; python main.py
 ```
 
+## Strategies, backtesting and news
+
+Besides arbitrage, Pulse runs six directional strategies on spot (buy low, sell higher, no leverage):
+
+| Strategy | Idea |
+|---|---|
+| trend | Fast average crosses above slow average in an uptrend; trailing stop |
+| dip | Sharp dip (RSI low, under Bollinger band) inside an uptrend; sell on the bounce |
+| breakout | Price breaks the highest high of the last 20 or 55 candles |
+| macd | MACD momentum cross above zero |
+| supertrend | ATR band flips to uptrend; the band is the stop |
+| rsi-trend | Pullback and recovery while the 50 average is above the 200 |
+
+**How a strategy gets chosen:** for each of the 15 most traded coins, Pulse downloads ~60 days of
+15-minute candles, tunes all 20 strategy variants on the first 70%, and checks the winner on the
+last 30%, which it never saw. Only coins where the winner *also* made money on that unseen part
+are traded. This repeats every 24 hours. Passing the test does not guarantee future profit; it
+only filters out strategies that clearly don't work.
+
+**Every trade** has a stop-loss (`STOP_LOSS_PCT`, default 3%, or tighter if the strategy says so)
+and either a strategy exit, a trailing stop, or a take-profit.
+
+**Whole account:** set `PROFIT_TARGET_PCT` (e.g. 5) and Pulse sells everything and stops once
+it's up that much. `MAX_TOTAL_LOSS_PCT` (default 10) does the same on the way down.
+
+**News:** every 5 minutes Pulse reads CoinDesk, Cointelegraph, Decrypt and Bitcoin Magazine.
+Serious bad news (hacks, bans, crashes, delistings) blocks new buys for 2 hours market-wide or
+12 hours for the coin named. Good news never triggers a buy on its own.
+
+You can run a backtest report without trading: `python backtest_report.py`.
+
 ## Stop it
 
 - Click **Pause** on the dashboard, or
@@ -80,4 +111,3 @@ SIMULATE=true python main.py     # Windows PowerShell: $env:SIMULATE="true"; pyt
 | `web/index.html` | Dashboard |
 
 Every trade is also saved to `trades.jsonl`. Run the tests with `pytest`.
-# pulse-trading-bot.
